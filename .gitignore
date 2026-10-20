@@ -1,0 +1,14 @@
+node_modules/
+output/*
+!output/.gitkeep
+streams/*
+!streams/.gitkeep
+streams.json
+*.log
+.env
+.env.*
+Stream-Proxy.rar
+
+logs/
+mime.types
+.claude/

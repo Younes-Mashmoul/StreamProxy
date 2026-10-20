@@ -1,0 +1,8 @@
+{
+  "outputPath": "./output",
+  "hls_time": 4,
+  "hls_list_size": 6,
+  "hls_init_time": 2,
+  "baseUrl": "http://localhost",
+  "port": 3000
+}

@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HLS Stream Proxy</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: Tahoma, sans-serif;
+      background: #0f1117;
+      color: #e0e0e0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      color: #fff;
+      margin-bottom: 24px;
+      border-bottom: 1px solid #2a2d3a;
+      padding-bottom: 12px;
+    }
+
+    h2 {
+      font-size: 1rem;
+      color: #aaa;
+      margin-bottom: 14px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 24px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .panel {
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .panel + .panel { margin-top: 20px; }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: #888;
+      margin-bottom: 5px;
+    }
+
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      background: #0f1117;
+      border: 1px solid #2a2d3a;
+      border-radius: 6px;
+      color: #e0e0e0;
+      padding: 8px 10px;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input:focus { border-color: #4f6ef7; }
+
+    .row { display: flex; gap: 8px; }
+    .row input { flex: 1; }
+
+    button {
+      background: #4f6ef7;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+
+    button:hover { background: #3a57d4; }
+    button.danger { background: #c0392b; }
+    button.danger:hover { background: #a93226; }
+    button.secondary { background: #2a2d3a; color: #aaa; }
+    button.secondary:hover { background: #353849; }
+    button.success { background: #27ae60; }
+    button.success:hover { background: #1e8449; }
+    button.sm { padding: 4px 10px; font-size: 0.75rem; }
+
+    .stream-list { display: flex; flex-direction: column; gap: 14px; }
+
+    .stream-card {
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 10px;
+      padding: 16px;
+      transition: border-color 0.2s;
+    }
+
+    .stream-card.has-error { border-color: #5a1a1a; }
+
+    .stream-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .stream-name {
+      font-weight: bold;
+      font-size: 0.95rem;
+      color: #fff;
+      word-break: break-all;
+    }
+
+    .stream-meta {
+      font-size: 0.72rem;
+      color: #555;
+      margin-top: 3px;
+    }
+
+    .badge {
+      font-size: 0.7rem;
+      padding: 3px 8px;
+      border-radius: 20px;
+      font-weight: bold;
+      text-transform: uppercase;
+      flex-shrink: 0;
+      margin-right: 8px;
+    }
+
+    .badge.running    { background: #1e8449; color: #fff; }
+    .badge.starting   { background: #d68910; color: #fff; }
+    .badge.restarting { background: #d68910; color: #fff; }
+    .badge.stopped    { background: #555;    color: #ccc; }
+    .badge.error      { background: #c0392b; color: #fff; }
+
+    .stream-links { margin: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+
+    .link-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #0f1117;
+      border-radius: 6px;
+      padding: 6px 10px;
+    }
+
+    .link-label {
+      font-size: 0.7rem;
+      color: #888;
+      flex-shrink: 0;
+      width: 50px;
+    }
+
+    .link-text {
+      font-size: 0.75rem;
+      color: #7eb8f7;
+      word-break: break-all;
+      flex: 1;
+      font-family: monospace;
+    }
+
+    .stream-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+
+    .error-msg {
+      font-size: 0.75rem;
+      color: #e74c3c;
+      background: #2c1010;
+      border-radius: 5px;
+      padding: 6px 10px;
+      margin-top: 8px;
+      word-break: break-all;
+    }
+
+    .restart-badge {
+      font-size: 0.7rem;
+      color: #d68910;
+      margin-top: 4px;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: #555;
+      padding: 40px 0;
+      font-size: 0.9rem;
+    }
+
+    .config-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 12px;
+    }
+
+    .config-grid .full { grid-column: 1 / -1; }
+
+    .save-row {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 4px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #27ae60;
+      color: #fff;
+      padding: 10px 24px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    .toast.show { opacity: 1; }
+
+    /* ── Log Modal ── */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-overlay.open { display: flex; }
+
+    .modal {
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 860px;
+      max-height: 80vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid #2a2d3a;
+      flex-shrink: 0;
+    }
+
+    .modal-title {
+      font-size: 0.95rem;
+      font-weight: bold;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .modal-title .badge { margin: 0; }
+
+    .modal-close {
+      background: none;
+      border: none;
+      color: #888;
+      font-size: 1.2rem;
+      cursor: pointer;
+      padding: 4px 8px;
+      line-height: 1;
+    }
+
+    .modal-close:hover { color: #fff; background: none; }
+
+    .log-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-bottom: 1px solid #2a2d3a;
+      flex-shrink: 0;
+    }
+
+    .log-toolbar label {
+      margin: 0;
+      font-size: 0.78rem;
+      color: #888;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    .log-toolbar input[type="checkbox"] { accent-color: #4f6ef7; margin: 0; }
+
+    .log-search {
+      flex: 1;
+      background: #0f1117;
+      border: 1px solid #2a2d3a;
+      border-radius: 6px;
+      color: #e0e0e0;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      outline: none;
+      margin: 0;
+    }
+
+    .log-search:focus { border-color: #4f6ef7; }
+
+    .log-count {
+      font-size: 0.75rem;
+      color: #555;
+      flex-shrink: 0;
+    }
+
+    .log-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 18px;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 0.75rem;
+      line-height: 1.6;
+      direction: ltr;
+      text-align: left;
+    }
+
+    .log-line { white-space: pre-wrap; word-break: break-all; }
+    .log-line.error   { color: #e74c3c; }
+    .log-line.warn    { color: #d68910; }
+    .log-line.success { color: #27ae60; }
+    .log-line.info    { color: #7eb8f7; }
+    .log-line.dim     { color: #555; }
+    .log-line.hidden  { display: none; }
+
+    .log-empty {
+      color: #555;
+      text-align: center;
+      padding: 30px 0;
+      font-family: Tahoma, sans-serif;
+    }
+
+    @media (max-width: 768px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div style="max-width:1200px;margin:0 auto;">
+  <h1>📡 HLS Stream Proxy</h1>
+
+  <div class="layout">
+    <!-- Sidebar -->
+    <div>
+      <!-- Add Stream -->
+      <div class="panel">
+        <h2>افزودن استریم</h2>
+        <label>نام (اختیاری)</label>
+        <input type="text" id="streamName" placeholder="مثلاً: شبکه یک" />
+        <label>آدرس استریم</label>
+        <input type="text" id="streamUrl" placeholder="http://..." />
+        <button style="width:100%" onclick="addStream()">▶ شروع استریم</button>
+      </div>
+
+      <!-- Settings -->
+      <div class="panel">
+        <h2>⚙️ تنظیمات</h2>
+        <div class="config-grid">
+          <div class="full">
+            <label>آدرس پایه سرور (Nginx Base URL)</label>
+            <input type="text" id="cfgBaseUrl" placeholder="http://192.168.1.10" />
+          </div>
+          <div class="full">
+            <label>مسیر خروجی</label>
+            <input type="text" id="cfgOutputPath" placeholder="./output" />
+          </div>
+          <div>
+            <label>hls_time (ثانیه)</label>
+            <input type="number" id="cfgHlsTime" min="1" max="30" />
+          </div>
+          <div>
+            <label>hls_list_size</label>
+            <input type="number" id="cfgHlsListSize" min="1" max="20" />
+          </div>
+          <div class="full">
+            <label>hls_init_time (ثانیه)</label>
+            <input type="number" id="cfgHlsInitTime" min="0" max="30" />
+          </div>
+        </div>
+        <div class="save-row">
+          <button onclick="saveConfig()">💾 ذخیره تنظیمات</button>
+        </div>
+      </div>
+
+      <!-- Nginx Setup -->
+      <div class="panel">
+        <h2>🌐 Nginx</h2>
+        <div id="nginxStatus" style="font-size:0.8rem;color:#888;margin-bottom:10px;">در حال بررسی...</div>
+        <button id="nginxSetupBtn" onclick="setupNginx()" style="width:100%" disabled>⏳ در حال بررسی...</button>
+      </div>
+    </div>
+
+    <!-- Stream List -->
+    <div>
+      <div id="streamList" class="stream-list">
+        <div class="empty-state">هنوز استریمی اضافه نشده</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Log Modal -->
+<div class="modal-overlay" id="logModal" onclick="handleModalClick(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">
+        <span id="logModalBadge" class="badge"></span>
+        <span id="logModalTitle">لاگ‌های FFmpeg</span>
+      </div>
+      <button class="modal-close" onclick="closeLogModal()">✕</button>
+    </div>
+    <div class="log-toolbar">
+      <input class="log-search" id="logSearch" placeholder="جستجو در لاگ‌ها..." oninput="filterLogs()" />
+      <label>
+        <input type="checkbox" id="logAutoScroll" checked />
+        اسکرول خودکار
+      </label>
+      <label>
+        <input type="checkbox" id="logAutoRefresh" checked onchange="toggleLogRefresh()" />
+        بروزرسانی خودکار
+      </label>
+      <span class="log-count" id="logCount"></span>
+      <button class="sm secondary" onclick="clearLogView()">پاک کردن نما</button>
+    </div>
+    <div class="log-body" id="logBody">
+      <div class="log-empty">لاگی وجود ندارد</div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  let pollTimer = null;
+  let logStreamId = null;
+  let logTotal = 0;
+  let logRefreshTimer = null;
+  let logLines = [];
+  let streamsCache = [];
+
+  // ─── Auth ──────────────────────────────────────────────────────────────────
+  // اگه سرور با STREAM_PROXY_TOKEN اجرا شده باشه، اولین درخواست با 401 برمی‌گرده؛
+  // اونجا از کاربر توکن رو می‌پرسیم و توی localStorage نگه می‌داریم.
+
+  function getAuthToken() {
+    return localStorage.getItem('streamProxyToken') || '';
+  }
+
+  async function apiFetch(url, options = {}, retried = false) {
+    const token = getAuthToken();
+    const headers = Object.assign({}, options.headers || {}, token ? { 'Authorization': `Bearer ${token}` } : {});
+    const res = await fetch(url, { ...options, headers });
+    if (res.status === 401 && !retried) {
+      const entered = prompt('این سرور نیاز به توکن دسترسی (Access Token) دارد. لطفاً آن را وارد کنید:');
+      if (entered) {
+        localStorage.setItem('streamProxyToken', entered.trim());
+        return apiFetch(url, options, true);
+      }
+    }
+    return res;
+  }
+
+  // ─── Init ──────────────────────────────────────────────────────────────────
+
+  async function init() {
+    await loadConfig();
+    await loadStreams();
+    await checkNginx();
+    startPolling();
+  }
+
+  // Pause polling when tab is hidden; resume on focus
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopPolling();
+    } else {
+      loadStreams();
+      startPolling();
+    }
+  });
+
+  function startPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(loadStreams, 3000);
+  }
+
+  function stopPolling() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  // ─── Config ────────────────────────────────────────────────────────────────
+
+  async function loadConfig() {
+    const res = await apiFetch('/api/config');
+    const { config } = await res.json();
+    document.getElementById('cfgBaseUrl').value      = config.baseUrl       || '';
+    document.getElementById('cfgOutputPath').value   = config.outputPath    || './output';
+    document.getElementById('cfgHlsTime').value      = config.hls_time      ?? 2;
+    document.getElementById('cfgHlsListSize').value  = config.hls_list_size ?? 3;
+    document.getElementById('cfgHlsInitTime').value  = config.hls_init_time ?? 0;
+  }
+
+  async function saveConfig() {
+    const body = {
+      baseUrl:       document.getElementById('cfgBaseUrl').value.trim(),
+      outputPath:    document.getElementById('cfgOutputPath').value.trim(),
+      hls_time:      Number(document.getElementById('cfgHlsTime').value),
+      hls_list_size: Number(document.getElementById('cfgHlsListSize').value),
+      hls_init_time: Number(document.getElementById('cfgHlsInitTime').value),
+    };
+    await apiFetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    showToast('تنظیمات ذخیره شد');
+    await loadStreams();
+  }
+
+  // ─── Nginx ────────────────────────────────────────────────────────────────
+
+  async function checkNginx() {
+    const statusEl = document.getElementById('nginxStatus');
+    const btn = document.getElementById('nginxSetupBtn');
+
+    try {
+      const res = await apiFetch('/api/nginx-status');
+      const data = await res.json();
+
+      if (data.installed) {
+        statusEl.innerHTML = `✅ nginx یافت شد: <code style="color:#7eb8f7">${escHtml(data.path)}</code>`;
+        btn.textContent = '⚡ راه‌اندازی خودکار nginx';
+        btn.disabled = false;
+
+        if (data.configExists) {
+          statusEl.innerHTML += `<br><span style="color:#555;">کانفیگ: ${escHtml(data.configPath)}</span>`;
+        }
+      } else {
+        statusEl.textContent = '❌ nginx در PATH یافت نشد. لطفاً nginx را نصب کنید.';
+        btn.textContent = '⛔ nginx نصب نیست';
+        btn.disabled = true;
+      }
+    } catch {
+      statusEl.textContent = '⚠️ خطا در بررسی nginx';
+      btn.textContent = '❌ خطا';
+      btn.disabled = true;
+    }
+  }
+
+  async function setupNginx() {
+    const btn = document.getElementById('nginxSetupBtn');
+    const statusEl = document.getElementById('nginxStatus');
+
+    btn.disabled = true;
+    btn.textContent = '⏳ در حال راه‌اندازی...';
+
+    try {
+      const res = await apiFetch('/api/setup-nginx', { method: 'POST' });
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        statusEl.innerHTML = `
+          ✅ nginx با موفقیت راه‌اندازی شد<br>
+          <span style="color:#555;">کانفیگ: ${escHtml(data.configPath)}</span><br>
+          <span style="color:#27ae60;">${data.message}</span>
+        `;
+        btn.textContent = '✅ راه‌اندازی شد';
+        btn.disabled = true;
+      } else {
+        statusEl.textContent = `❌ ${data.error || 'خطا'}`;
+        btn.textContent = '🔁 تلاش مجدد';
+        btn.disabled = false;
+      }
+    } catch {
+      statusEl.textContent = '❌ خطا در راه‌اندازی nginx';
+      btn.textContent = '🔁 تلاش مجدد';
+      btn.disabled = false;
+    }
+  }
+
+  // ─── Streams ───────────────────────────────────────────────────────────────
+
+  async function loadStreams() {
+    try {
+      const res = await apiFetch('/api/streams');
+      streamsCache = await res.json();
+      renderStreams(streamsCache);
+
+      // If log modal is open, refresh logs incrementally
+      if (logStreamId && document.getElementById('logAutoRefresh').checked) {
+        fetchLogsIncremental();
+      }
+    } catch (e) {
+      console.error('Failed to load streams:', e);
+    }
+  }
+
+  async function addStream() {
+    const url  = document.getElementById('streamUrl').value.trim();
+    const name = document.getElementById('streamName').value.trim();
+    if (!url) { showToast('آدرس استریم را وارد کنید', true); return; }
+
+    const res = await apiFetch('/api/streams', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, name })
+    });
+
+    const data = await res.json();
+    if (!res.ok) { showToast(data.error || 'خطا در افزودن استریم', true); return; }
+
+    document.getElementById('streamUrl').value  = '';
+    document.getElementById('streamName').value = '';
+    await loadStreams();
+  }
+
+  async function stopStream(id) {
+    await apiFetch(`/api/streams/${id}/stop`, { method: 'POST' });
+    await loadStreams();
+  }
+
+  async function startStream(id) {
+    await apiFetch(`/api/streams/${id}/start`, { method: 'POST' });
+    await loadStreams();
+  }
+
+  async function deleteStream(id) {
+    if (!confirm('این استریم حذف شود؟')) return;
+    if (logStreamId === id) closeLogModal();
+    await apiFetch(`/api/streams/${id}`, { method: 'DELETE' });
+    await loadStreams();
+  }
+
+  // ─── Log Modal ─────────────────────────────────────────────────────────────
+
+  async function openLogModal(id, name, status) {
+    logStreamId = id;
+    logTotal = 0;
+    logLines = [];
+
+    document.getElementById('logModalTitle').textContent = `لاگ‌ها — ${name}`;
+    const badge = document.getElementById('logModalBadge');
+    badge.textContent = statusLabel(status);
+    badge.className = `badge ${status}`;
+    document.getElementById('logSearch').value = '';
+    document.getElementById('logBody').innerHTML = '<div class="log-empty">در حال بارگذاری...</div>';
+    document.getElementById('logModal').classList.add('open');
+
+    await fetchLogsIncremental();
+    startLogRefresh();
+  }
+
+  function closeLogModal() {
+    document.getElementById('logModal').classList.remove('open');
+    stopLogRefresh();
+    logStreamId = null;
+  }
+
+  function handleModalClick(e) {
+    if (e.target === document.getElementById('logModal')) closeLogModal();
+  }
+
+  function startLogRefresh() {
+    stopLogRefresh();
+    logRefreshTimer = setInterval(fetchLogsIncremental, 2000);
+  }
+
+  function stopLogRefresh() {
+    if (logRefreshTimer) { clearInterval(logRefreshTimer); logRefreshTimer = null; }
+  }
+
+  function toggleLogRefresh() {
+    if (document.getElementById('logAutoRefresh').checked) startLogRefresh();
+    else stopLogRefresh();
+  }
+
+  async function fetchLogsIncremental() {
+    if (!logStreamId) return;
+    try {
+      const res = await apiFetch(`/api/streams/${logStreamId}/logs?since=${logTotal}`);
+      if (!res.ok) return;
+      const { total, lines } = await res.json();
+      if (lines.length > 0) {
+        logLines.push(...lines);
+        logTotal = total;
+        renderLogLines();
+      }
+    } catch (e) { /* silently ignore */ }
+  }
+
+  function renderLogLines() {
+    const body = document.getElementById('logBody');
+    const filter = document.getElementById('logSearch').value.toLowerCase();
+    const count = document.getElementById('logCount');
+
+    if (!logLines.length) {
+      body.innerHTML = '<div class="log-empty">لاگی وجود ندارد</div>';
+      count.textContent = '';
+      return;
+    }
+
+    const html = logLines.map((line, i) => {
+      const cls = classifyLog(line);
+      const hidden = filter && !line.toLowerCase().includes(filter) ? ' hidden' : '';
+      return `<div class="log-line ${cls}${hidden}" data-i="${i}">${escHtml(line)}</div>`;
+    }).join('');
+
+    body.innerHTML = html;
+
+    const visible = filter ? body.querySelectorAll('.log-line:not(.hidden)').length : logLines.length;
+    count.textContent = filter ? `${visible} / ${logLines.length} خط` : `${logLines.length} خط`;
+
+    const autoScroll = document.getElementById('logAutoScroll').checked;
+    if (autoScroll && !filter) {
+      body.scrollTop = body.scrollHeight;
+    }
+  }
+
+  function filterLogs() {
+    // Re-render with current filter (no new fetch needed)
+    renderLogLines();
+  }
+
+  function clearLogView() {
+    logLines = [];
+    logTotal = 0;
+    renderLogLines();
+  }
+
+  function classifyLog(line) {
+    const l = line.toLowerCase();
+    if (l.includes('✗') || l.includes('error') || l.includes('invalid') || l.includes('failed') || l.includes('no such')) return 'error';
+    if (l.includes('↻') || l.includes('warn') || l.includes('drop') || l.includes('late')) return 'warn';
+    if (l.includes('✓') || l.includes('▶')) return 'success';
+    if (l.includes('■') || l.includes('stopped') || l.includes('exit')) return 'dim';
+    if (l.includes('output #') || l.includes('stream #') || l.includes('opening')) return 'info';
+    return '';
+  }
+
+  // ─── Render ────────────────────────────────────────────────────────────────
+
+  function renderStreams(streams) {
+    const container = document.getElementById('streamList');
+    if (!streams.length) {
+      container.innerHTML = '<div class="empty-state">هنوز استریمی اضافه نشده</div>';
+      return;
+    }
+
+    if (logStreamId) {
+      const s = streams.find(s => s.id === logStreamId);
+      if (s) {
+        const badge = document.getElementById('logModalBadge');
+        badge.textContent = statusLabel(s.status);
+        badge.className = `badge ${s.status}`;
+      }
+    }
+
+    const newIds = new Set(streams.map(s => s.id));
+
+    // Remove cards that no longer exist
+    container.querySelectorAll('.stream-card').forEach(el => {
+      if (!newIds.has(el.dataset.id)) el.remove();
+    });
+
+    streams.forEach(s => {
+      let el = container.querySelector(`.stream-card[data-id="${s.id}"]`);
+      if (el) {
+        updateCard(el, s);
+      } else {
+        el = createCard(s);
+        container.appendChild(el);
+      }
+    });
+  }
+
+  function createCard(s) {
+    const div = document.createElement('div');
+    div.className = 'stream-card' + (s.status === 'error' ? ' has-error' : '');
+    div.dataset.id = s.id;
+    div.innerHTML = `
+      <div class="stream-card-header">
+        <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;">
+          <span class="badge" data-badge></span>
+          <div style="min-width:0;">
+            <div class="stream-name">${escHtml(s.name)}</div>
+            <div class="stream-meta" data-meta></div>
+          </div>
+        </div>
+      </div>
+      <div class="stream-links">
+        <div class="link-row">
+          <span class="link-label">داخلی</span>
+          <span class="link-text">${escHtml(s.localUrl)}</span>
+          <button class="sm secondary" data-copy="${escHtml(s.localUrl)}">کپی</button>
+        </div>
+        <div class="link-row">
+          <span class="link-label">Nginx</span>
+          <span class="link-text">${escHtml(s.nginxUrl)}</span>
+          <button class="sm secondary" data-copy="${escHtml(s.nginxUrl)}">کپی</button>
+        </div>
+      </div>
+      <div class="stream-actions">
+        <button class="sm" data-action="startstop"></button>
+        <button class="sm secondary" data-action="logs">📋 لاگ‌ها</button>
+        <button class="sm danger" data-action="delete">🗑 حذف</button>
+      </div>
+      <div class="error-msg" data-error style="display:none"></div>
+    `;
+    updateCard(div, s);
+    return div;
+  }
+
+  function updateCard(el, s) {
+    const startedFmt = s.startedAt ? new Date(s.startedAt).toLocaleTimeString('fa-IR') : '—';
+    el.className = 'stream-card' + (s.status === 'error' ? ' has-error' : '');
+
+    // Status badge
+    const badge = el.querySelector('[data-badge]');
+    badge.textContent = statusLabel(s.status);
+    badge.className = `badge ${s.status}`;
+
+    // Meta info
+    const meta = el.querySelector('[data-meta]');
+    meta.innerHTML = `شروع: ${startedFmt}${s.restartCount > 0 ? ` &nbsp;|&nbsp; <span style="color:#d68910">↻ ${s.restartCount} بار ری‌استارت</span>` : ''}`;
+
+    // Start/Stop button
+    const btn = el.querySelector('[data-action="startstop"]');
+    if (s.status === 'stopped' || s.status === 'error') {
+      btn.textContent = '▶ شروع';
+      btn.className = 'sm success';
+    } else {
+      btn.textContent = '⏹ توقف';
+      btn.className = 'sm danger';
+    }
+
+    // Log count
+    const logBtn = el.querySelector('[data-action="logs"]');
+    logBtn.textContent = `📋 لاگ‌ها${s.logCount > 0 ? ` (${s.logCount})` : ''}`;
+
+    // Error message
+    const err = el.querySelector('[data-error]');
+    if (s.error) {
+      err.textContent = `⚠️ ${s.error}`;
+      err.style.display = '';
+    } else {
+      err.style.display = 'none';
+    }
+  }
+
+  function statusLabel(status) {
+    const map = {
+      running:    'در حال اجرا',
+      starting:   'در حال شروع',
+      restarting: 'راه‌اندازی مجدد',
+      stopped:    'متوقف',
+      error:      'خطا'
+    };
+    return map[status] || status;
+  }
+
+  // ─── Helpers ───────────────────────────────────────────────────────────────
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('کپی شد');
+    } catch {
+      showToast('کپی ناموفق بود', true);
+    }
+  }
+
+  function showToast(msg, isError = false) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.background = isError ? '#c0392b' : '#27ae60';
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  // ─── Keyboard shortcuts ────────────────────────────────────────────────────
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeLogModal();
+  });
+
+  // ─── Event Delegation ─────────────────────────────────────────────────────
+  document.getElementById('streamList').addEventListener('click', (e) => {
+    const card = e.target.closest('.stream-card');
+    if (!card) return;
+    const id = card.dataset.id;
+
+    const actionBtn = e.target.closest('[data-action]');
+    if (actionBtn) {
+      const action = actionBtn.dataset.action;
+      if (action === 'startstop') {
+        const s = streamsCache.find(s => s.id === id);
+        if (s && (s.status === 'stopped' || s.status === 'error')) startStream(id);
+        else stopStream(id);
+      } else if (action === 'logs') {
+        const s = streamsCache.find(s => s.id === id);
+        if (s) openLogModal(id, s.name, s.status);
+      } else if (action === 'delete') {
+        deleteStream(id);
+      }
+      return;
+    }
+
+    const copyBtn = e.target.closest('[data-copy]');
+    if (copyBtn) {
+      copyText(copyBtn.dataset.copy);
+    }
+  });
+
+  // ─── Boot ──────────────────────────────────────────────────────────────────
+  init();
+</script>
+</body>
+</html>
