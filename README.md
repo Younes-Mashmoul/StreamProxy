@@ -98,8 +98,8 @@ ffmpeg -version
 ## Installation
 
 ```bash
-git clone <repository-url>
-cd Stream-Proxy
+git clone https://github.com/Younes-Mashmoul/StreamProxy.git
+cd StreamProxy
 npm install
 npm start
 ```
